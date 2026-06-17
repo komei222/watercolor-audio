@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4f1ea" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Watercolor · Audio</title>
+  <style>
+    :root { --ink: #2a2622; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #f4f1ea;
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    /* chord / note readout, top-left */
+    .hud {
+      position: fixed;
+      top: calc(22px + env(safe-area-inset-top));
+      left: calc(26px + env(safe-area-inset-left));
+      pointer-events: none;
+      user-select: none;
+      mix-blend-mode: multiply;
+    }
+    #chord {
+      font-size: clamp(40px, 11vw, 64px);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      transition: opacity 0.15s ease;
+    }
+    #notes {
+      margin-top: 8px;
+      font-size: clamp(14px, 4vw, 18px);
+      letter-spacing: 0.32em;
+      opacity: 0.55;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* transport bar, bottom */
+    .bar {
+      position: fixed;
+      left: 50%;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 10px 16px;
+      max-width: min(620px, calc(100vw - 20px));
+      background: rgba(255, 255, 255, 0.62);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 28px;
+      box-shadow: 0 6px 30px rgba(0, 0, 0, 0.08);
+    }
+    button {
+      font: inherit;
+      border: none;
+      background: var(--ink);
+      color: #f4f1ea;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 15px;
+      display: grid;
+      place-items: center;
+      transition: transform 0.1s ease, background 0.2s ease;
+    }
+    button:hover { transform: scale(1.06); }
+    button:disabled { opacity: 0.35; cursor: default; }
+    button.ghost {
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid rgba(0, 0, 0, 0.18);
+      width: auto;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 999px;
+      font-size: 13px;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1 1 160px;
+      width: 240px;
+      max-width: 240px;
+      min-width: 120px;
+      height: 22px;               /* taller hit area for touch */
+      background: transparent;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.18);
+    }
+    input[type="range"]::-moz-range-track {
+      height: 4px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.18);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      margin-top: -6px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--ink);
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border: none;
+      border-radius: 50%;
+      background: var(--ink);
+      cursor: pointer;
+    }
+    #time {
+      font-size: 12px;
+      opacity: 0.6;
+      font-variant-numeric: tabular-nums;
+      min-width: 84px;
+      text-align: center;
+    }
+    label.upload {
+      cursor: pointer;
+      font-size: 13px;
+      padding: 0 14px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 0, 0, 0.18);
+    }
+    label.upload:hover { background: rgba(0,0,0,0.04); }
+    #file { display: none; }
+    #filename {
+      position: fixed;
+      bottom: calc(84px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: calc(100vw - 40px);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 12px;
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    /* centre hint before a file is loaded */
+    #hint {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      pointer-events: none;
+    }
+    #hint .inner {
+      max-width: 420px;
+      opacity: 0.75;
+    }
+    #hint h1 {
+      font-size: 26px;
+      font-weight: 600;
+      margin: 0 0 10px;
+    }
+    #hint p { font-size: 15px; line-height: 1.5; opacity: 0.7; margin: 0; }
+
+    #error {
+      display: none;
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      background: #fff;
+      border: 1px solid #e3b; color: #a04;
+      padding: 16px 20px; border-radius: 12px;
+      max-width: min(480px, calc(100vw - 32px)); font-size: 14px;
+    }
+
+    /* phones: tighten the transport bar and hint */
+    @media (max-width: 560px) {
+      .hud { mix-blend-mode: normal; } /* multiply can wash out over pale paint on small screens */
+      #chord { text-shadow: 0 1px 12px rgba(244, 241, 234, 0.6); }
+      .bar { gap: 10px; padding: 9px 12px; width: calc(100vw - 20px); }
+      #time { order: 3; flex-basis: 100%; min-width: 0; }
+      .upload, #reset { height: 32px; }
+      #hint .inner { padding: 0 28px; }
+      #hint h1 { font-size: 22px; }
+      #hint p { font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <div class="hud">
+    <div id="chord">&nbsp;</div>
+    <div id="notes"></div>
+  </div>
+
+  <div id="hint">
+    <div class="inner">
+      <h1>Paint with sound</h1>
+      <p>Drop an audio file anywhere, or use <strong>Upload</strong> below.
+         Chords and drums are detected live and bloom across the canvas as watercolor.</p>
+    </div>
+  </div>
+
+  <div id="filename"></div>
+
+  <div class="bar">
+    <button id="play" disabled>▶</button>
+    <input id="seek" type="range" min="0" max="100" value="0" step="0.01" />
+    <span id="time">0:00 / 0:00</span>
+    <label class="upload">Upload<input id="file" type="file" accept="audio/*" /></label>
+    <button id="reset" class="ghost">Clear canvas</button>
+  </div>
+
+  <div id="error"></div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
